@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   LineChart,
   Line,
@@ -68,14 +69,23 @@ export default function AnalyticsModal({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex size-9 items-center justify-center rounded-xl border border-[#522B5B]/20 text-lg text-[#522B5B] transition-colors hover:bg-[#DFB6B2]/45 hover:text-[#190019] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B124C]"
-            aria-label="Close analytics"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/analytics/${shortCode}`}
+              onClick={onClose}
+              className="rounded-xl bg-[#2B124C] px-3.5 py-2 text-xs font-semibold text-[#FBE4D8] transition-colors hover:bg-[#190019]"
+            >
+              Expanded view &rarr;
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex size-9 items-center justify-center rounded-xl border border-[#522B5B]/20 text-lg text-[#522B5B] transition-colors hover:bg-[#DFB6B2]/45 hover:text-[#190019] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B124C]"
+              aria-label="Close analytics"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         <div className="mb-6 flex flex-wrap gap-2">

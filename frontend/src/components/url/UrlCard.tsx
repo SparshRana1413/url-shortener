@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import * as urlsApi from "../../api/urls";
 import type { Url } from "../../api/urls";
 import CopyButton from "./CopyButton";
@@ -71,8 +72,15 @@ export default function UrlCard({ url }: UrlCardProps) {
                 className="rounded-xl border border-[#522B5B]/25 bg-[#FBE4D8]/80 px-3 py-2 text-xs font-semibold text-[#2B124C] transition-all hover:bg-[#DFB6B2]/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B124C]"
                 onClick={() => setShowAnalytics(true)}
               >
-                View Analytics
+                Quick Analytics
               </button>
+
+              <Link
+                to={`/analytics/${url.shortCode}`}
+                className="rounded-xl bg-[#2B124C] px-3 py-2 text-xs font-semibold text-[#FBE4D8] transition-all hover:bg-[#190019] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B124C]"
+              >
+                Expanded Analytics
+              </Link>
 
               {confirmingDelete ? (
                 <div className="flex items-center gap-1.5">

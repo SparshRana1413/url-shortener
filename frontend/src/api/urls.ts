@@ -58,11 +58,38 @@ export async function getUrls(
     return response.data;
 }
 
+export interface BreakdownItem {
+    label: string;
+    count: number;
+    percentage: number;
+}
+
+export interface AnalyticsResponse {
+    success: boolean;
+    data: {
+        shortCode: string;
+        originalUrl: string;
+        createdAt: string;
+        expiresAt: string | null;
+        totalClicks: number;
+        averageClicksPerDay: number;
+        clicksByDay: { date: string; count: number }[];
+        deviceBreakdown: {
+            mobile: number;
+            desktop: number;
+            tablet: number;
+            other: number;
+        };
+        countryBreakdown: BreakdownItem[];
+        browserBreakdown: BreakdownItem[];
+    };
+}
+
 export async function getAnalytics(
     shortCode: string,
     range: string
-) {
-    const response = await api.get(`/url/${shortCode}/analytics`, {
+): Promise<AnalyticsResponse> {
+    const response = await api.get<AnalyticsResponse>(`/url/${shortCode}/analytics`, {
         params: {
             range,
         },
