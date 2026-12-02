@@ -35,4 +35,4 @@ Thumbs.db
 .vite/
 
 # Misc
-*.swp
+*.swp*.dump
