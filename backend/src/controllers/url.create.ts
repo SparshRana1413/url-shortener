@@ -6,14 +6,17 @@ import redisClient from "../config/redis.js";
 import { validateUrl } from "../utils/urlValidator.js";
 import { base62Encode } from "../utils/base62Encoder.js";
 
+const CUSTOM_ALIAS_REGEX = /^[a-zA-Z0-9_-]{3,50}$/;
+const RESERVED_ALIASES = new Set(["api"]);
+
 export default async function shortenUrl(
   req: Request,
   res: Response,
   next: NextFunction,
 ) {
   try {
-    // Get raw URL and optional expiration from request body
-    const { url, expiresAt } = req.body;
+    // Get raw URL, optional custom alias, and optional expiration from request body
+    const { url, customAlias, expiresAt } = req.body;
 
     // Keep non-string input out of the URL validator. Empty strings are
     // intentionally validated below so its user-facing error is returned.
@@ -55,44 +58,109 @@ export default async function shortenUrl(
       }
     }
 
+    // Validate optional custom alias
+    let customShortCode: string | null = null;
+
+    if (customAlias !== undefined && customAlias !== null && customAlias !== "") {
+      if (typeof customAlias !== "string") {
+        return res.status(400).json({
+          success: false,
+          error: "Custom URL must be a string",
+        });
+      }
+
+      const trimmedAlias = customAlias.trim();
+
+      if (trimmedAlias.length > 0) {
+        if (!CUSTOM_ALIAS_REGEX.test(trimmedAlias)) {
+          return res.status(400).json({
+            success: false,
+            error:
+              "Custom URL must be 3-50 characters and contain only letters, numbers, hyphens, or underscores",
+          });
+        }
+
+        if (RESERVED_ALIASES.has(trimmedAlias.toLowerCase())) {
+          return res.status(409).json({
+            success: false,
+            error: "Custom url already taken",
+          });
+        }
+
+        const existingResult = await pool.query(
+          `SELECT 1 FROM urls WHERE short_code = $1 LIMIT 1`,
+          [trimmedAlias],
+        );
+
+        if ((existingResult.rowCount ?? 0) > 0) {
+          return res.status(409).json({
+            success: false,
+            error: "Custom url already taken",
+          });
+        }
+
+        customShortCode = trimmedAlias;
+      }
+    }
+
     const originalUrl = validation.url;
     const userId = req.user.sub;
 
-    /*
-     * Get the next ID from the PostgreSQL sequence.
-     *
-     * This gives us the ID that PostgreSQL will use for the
-     * next inserted row.
-     */
-    const sequenceResult = await pool.query(
-      `SELECT nextval('urls_id_seq') AS id`,
-    );
+    let shortCode: string;
+    let insertResult;
 
-    const id = sequenceResult.rows[0].id;
+    if (customShortCode) {
+      shortCode = customShortCode;
+      insertResult = await pool.query(
+        `
+          INSERT INTO urls (
+            long_url,
+            user_id,
+            short_code,
+            expires_at
+          )
+          VALUES ($1, $2, $3, $4)
+          RETURNING id, created_at, expires_at
+        `,
+        [originalUrl, userId, shortCode, expirationDate],
+      );
+    } else {
+      /*
+       * Get the next ID from the PostgreSQL sequence.
+       *
+       * This gives us the ID that PostgreSQL will use for the
+       * next inserted row.
+       */
+      const sequenceResult = await pool.query(
+        `SELECT nextval('urls_id_seq') AS id`,
+      );
 
-    // Convert the ID into our Base62 short code
-    const shortCode = base62Encode(id);
+      const id = sequenceResult.rows[0].id;
 
-    /*
-     * Insert everything at once.
-     *
-     * We already know the ID and short code, so short_code
-     * can remain NOT NULL.
-     */
-    const insertResult = await pool.query(
-      `
-        INSERT INTO urls (
-          id,
-          long_url,
-          user_id,
-          short_code,
-          expires_at
-        )
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, created_at, expires_at
-      `,
-      [id, originalUrl, userId, shortCode, expirationDate],
-    );
+      // Convert the ID into our Base62 short code
+      shortCode = base62Encode(id);
+
+      /*
+       * Insert everything at once.
+       *
+       * We already know the ID and short code, so short_code
+       * can remain NOT NULL.
+       */
+      insertResult = await pool.query(
+        `
+          INSERT INTO urls (
+            id,
+            long_url,
+            user_id,
+            short_code,
+            expires_at
+          )
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING id, created_at, expires_at
+        `,
+        [id, originalUrl, userId, shortCode, expirationDate],
+      );
+    }
 
     const urlRow = insertResult.rows[0];
 
@@ -147,6 +215,13 @@ export default async function shortenUrl(
       },
     });
   } catch (error) {
+    if ((error as { code?: string })?.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        error: "Custom url already taken",
+      });
+    }
+
     console.error(error);
     return next(error);
   }
