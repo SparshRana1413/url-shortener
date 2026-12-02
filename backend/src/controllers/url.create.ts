@@ -12,8 +12,8 @@ export default async function shortenUrl(
   next: NextFunction,
 ) {
   try {
-    // Get raw URL from request body
-    const { url } = req.body;
+    // Get raw URL and optional expiration from request body
+    const { url, expiresAt } = req.body;
 
     // Keep non-string input out of the URL validator. Empty strings are
     // intentionally validated below so its user-facing error is returned.
@@ -32,6 +32,27 @@ export default async function shortenUrl(
         success: false,
         error: validation.error,
       });
+    }
+
+    // Validate optional expiration date
+    let expirationDate: Date | null = null;
+
+    if (expiresAt !== undefined && expiresAt !== null && expiresAt !== "") {
+      expirationDate = new Date(expiresAt);
+
+      if (Number.isNaN(expirationDate.getTime())) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid expiration date",
+        });
+      }
+
+      if (expirationDate.getTime() <= Date.now()) {
+        return res.status(400).json({
+          success: false,
+          error: "Expiration date must be in the future",
+        });
+      }
     }
 
     const originalUrl = validation.url;
@@ -64,12 +85,13 @@ export default async function shortenUrl(
           id,
           long_url,
           user_id,
-          short_code
+          short_code,
+          expires_at
         )
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, created_at
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id, created_at, expires_at
       `,
-      [id, originalUrl, userId, shortCode],
+      [id, originalUrl, userId, shortCode, expirationDate],
     );
 
     const urlRow = insertResult.rows[0];
@@ -79,16 +101,35 @@ export default async function shortenUrl(
     }
 
     // Keep create-side cache entries compatible with the redirect cache reader.
-    // It needs the database ID for click logging and the expiry value for its
-    // safety check, not just the destination URL.
-    await redisClient.set(
-      `url:${shortCode}`,
-      JSON.stringify({
-        id: urlRow.id,
-        long_url: originalUrl,
-        expires_at: null,
-      }),
-    );
+    const cacheData = {
+      id: urlRow.id,
+      long_url: originalUrl,
+      expires_at: urlRow.expires_at,
+    };
+
+    if (expirationDate) {
+      const secondsUntilExpiry = Math.ceil(
+        (expirationDate.getTime() - Date.now()) / 1000,
+      );
+
+      const ttlSeconds = Math.min(86400, secondsUntilExpiry);
+
+      if (ttlSeconds > 0) {
+        await redisClient.set(
+          `url:${shortCode}`,
+          JSON.stringify(cacheData),
+          {
+            EX: ttlSeconds,
+          },
+        );
+      }
+    } else {
+      // No expiration → normal cache entry
+      await redisClient.set(
+        `url:${shortCode}`,
+        JSON.stringify(cacheData),
+      );
+    }
 
     // URL successfully shortened
     // Development-only short-link base URL. A public domain will be configured
@@ -102,6 +143,7 @@ export default async function shortenUrl(
         shortUrl: `${appBaseUrl}/${shortCode}`,
         originalUrl,
         createdAt: urlRow.created_at,
+        expiresAt: urlRow.expires_at,
       },
     });
   } catch (error) {

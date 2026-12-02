@@ -99,12 +99,19 @@ export async function GetUrlAnalytics(
         mobile: 0,
         desktop: 0,
         tablet: 0,
+        other: 0,
     };
 
     for (const row of deviceResult.rows) {
-        if (row.device in deviceBreakdown) {
-            deviceBreakdown[row.device as keyof typeof deviceBreakdown] =
+        if (
+            row.device === "mobile" ||
+            row.device === "desktop" ||
+            row.device === "tablet"
+        ) {
+            deviceBreakdown[row.device as "mobile" | "desktop" | "tablet"] =
                 row.count;
+        } else {
+            deviceBreakdown.other += row.count;
         }
     }
 

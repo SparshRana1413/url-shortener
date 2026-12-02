@@ -12,80 +12,104 @@ type UrlCardProps = {
 export default function UrlCard({ url }: UrlCardProps) {
   const queryClient = useQueryClient();
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const deleteMutation = useMutation({
     mutationFn: () => urlsApi.deleteUrl(url.shortCode),
     onSuccess: () => {
+      setConfirmingDelete(false);
       queryClient.invalidateQueries({
         queryKey: ["urls"],
       });
     },
   });
 
-  const formattedDate = new Date(url.createdAt).toLocaleDateString(
-    "en-US",
-    {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }
-  );
+  const formattedDate = new Date(url.createdAt).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
   return (
     <>
-      <article className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+      <article className="rounded-2xl border border-[#522B5B]/18 bg-[#FBE4D8]/70 p-5 text-left shadow-[0_10px_30px_rgba(43,18,76,0.08)] backdrop-blur-md transition-shadow hover:shadow-[0_14px_36px_rgba(43,18,76,0.13)]">
         <div className="flex flex-col gap-4">
-          {/* Short URL */}
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              className="break-all font-medium text-blue-600 hover:underline"
-              href={url.shortUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {url.shortUrl}
-            </a>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                <a
+                  className="break-all text-base font-semibold text-[#2B124C] underline decoration-[#854F6C]/45 underline-offset-4 transition-colors hover:text-[#854F6C]"
+                  href={url.shortUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {url.shortUrl}
+                </a>
 
-            <CopyButton text={url.shortUrl} />
+                <CopyButton text={url.shortUrl} />
+              </div>
+
+              <span className="inline-flex items-center rounded-full border border-[#522B5B]/15 bg-[#DFB6B2]/35 px-2.5 py-0.5 text-xs font-semibold text-[#522B5B]">
+                {url.clickCount} {url.clickCount === 1 ? "click" : "clicks"}
+              </span>
+            </div>
+
+            <p
+              className="mt-2 truncate text-sm text-[#522B5B]/85"
+              title={url.originalUrl}
+            >
+              {url.originalUrl}
+            </p>
           </div>
 
-          {/* Original URL */}
-          <p
-            className="truncate text-sm text-slate-500"
-            title={url.originalUrl}
-          >
-            {url.originalUrl}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#522B5B]/12 pt-3 text-xs text-[#522B5B]">
+            <span>Created {formattedDate}</span>
 
-          {/* Metadata */}
-          <div className="flex flex-wrap gap-4 text-sm text-slate-600">
-            <span>{url.clickCount} clicks</span>
-            <span>{formattedDate}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-xl border border-[#522B5B]/25 bg-[#FBE4D8]/80 px-3 py-2 text-xs font-semibold text-[#2B124C] transition-all hover:bg-[#DFB6B2]/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B124C]"
+                onClick={() => setShowAnalytics(true)}
+              >
+                View Analytics
+              </button>
+
+              {confirmingDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => deleteMutation.mutate()}
+                    disabled={deleteMutation.isPending}
+                  >
+                    {deleteMutation.isPending ? "Deleting..." : "Confirm"}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-xl border border-[#522B5B]/20 px-2.5 py-2 text-xs font-medium text-[#522B5B] transition-colors hover:bg-[#DFB6B2]/35"
+                    onClick={() => setConfirmingDelete(false)}
+                    disabled={deleteMutation.isPending}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="rounded-xl border border-red-400/50 bg-red-50/50 px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100/70"
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  Delete
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-2 font-medium text-slate-700 hover:bg-slate-50"
-              onClick={() => setShowAnalytics(true)}
-            >
-              View Analytics
-            </button>
-
-            <button
-              type="button"
-              className="rounded-md border border-red-300 px-3 py-2 font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </button>
-          </div>
-
-          {/* Delete error */}
           {deleteMutation.isError && (
-            <p className="text-sm text-red-600" role="alert">
+            <p
+              className="rounded-xl border border-red-300/70 bg-red-50/75 px-3 py-2 text-xs text-red-800"
+              role="alert"
+            >
               Unable to delete this URL. Please try again.
             </p>
           )}

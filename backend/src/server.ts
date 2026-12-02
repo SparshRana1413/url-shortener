@@ -9,6 +9,9 @@ import errorHandler from './middlewares/errorHandler.js';
 
 const app = express();
 
+// Trust first proxy hop so req.ip resolves client IP behind Nginx/load balancers
+app.set('trust proxy', 1);
+
 app.use(cors());
 app.use(express.json());
 
